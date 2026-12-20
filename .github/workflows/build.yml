@@ -95,7 +95,9 @@ jobs:
           SHELFLIFE_KEY_PASSWORD: ${{ secrets.SHELFLIFE_KEY_PASSWORD }}
         run: |
           flutter pub get
-          flutter build apk --release --build-number=${{ github.run_number }} 2>&1 | tee build.log
+          # Phones are ARM. x86_64 only serves emulators, which translate ARM.
+          flutter build apk --release --target-platform android-arm,android-arm64 \
+            --build-number=${{ github.run_number }} 2>&1 | tee build.log
 
       - name: Name the APK
         id: apk

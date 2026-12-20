@@ -66,6 +66,15 @@ android {
         }
     }
 
+    packaging {
+        jniLibs {
+            // Store native libraries compressed. The Flutter engine and the
+            // OCR pipeline are large, and this roughly halves the APK; only
+            // the phone's own ABI is unpacked when it is installed.
+            useLegacyPackaging = true
+        }
+    }
+
     lint {
         // Android Lint from AGP 9.3 crashes while analysing image_picker's
         // Java sources (NoSuchMethodError in its doc-comment parser). Lint is

@@ -35,11 +35,12 @@ The parser understands English, French, German, Spanish, Italian, Dutch and Port
 - An item first appears *N* days before its effective date (default 2, adjustable per item), again each day after, on the day itself, and once more the day after it lapses.
 - Items that lapsed earlier are counted in a digest that is sent anyway, but never trigger one on their own.
 - Digests are computed ahead from your shelf and scheduled with Android's alarm manager for the next 45 days. The schedule is rebuilt on every change and every time the app opens, and survives reboots.
+- Up to Android 11 the digest fires on the minute. From Android 12 it uses inexact alarms, which need no special permission and arrive within an hour of the set time.
 - **Daily digest** in the app shows exactly what each upcoming notification will say.
 
 ## Install
 
-Grab the APK from a [release](../../releases) or from the latest run of the **Build** workflow (artifact `shelf-life-apk`), then open it on your phone and allow installing from that source. Android 7.0 (API 24) or newer.
+Grab the APK from a [release](../../releases) or from the latest run of the **Build** workflow (artifact `shelf-life-apk`), then open it on your phone and allow installing from that source. Android 7.0 (API 24) or newer, on an ARM phone (all mainstream phones). To include x86_64 as well, drop `--target-platform` from the build command.
 
 On first save, Android 13+ asks to allow notifications; the digest needs them. Some phone makers stop background alarms for apps they consider idle; if digests go missing, see [dontkillmyapp.com](https://dontkillmyapp.com) for your phone.
 

@@ -161,7 +161,8 @@ class _ShelfView extends StatelessWidget {
     final notices = <Widget>[
       if (controller.recoveryNote != null)
         _Notice(icon: Icons.warning_amber_outlined, text: controller.recoveryNote!),
-      if (controller.settings.digestEnabled &&
+      if (rows.isNotEmpty &&
+          controller.settings.digestEnabled &&
           controller.notificationsAllowed == false)
         _Notice(
           icon: Icons.notifications_off_outlined,

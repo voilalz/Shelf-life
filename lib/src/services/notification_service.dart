@@ -94,10 +94,28 @@ class LocalDigestNotifier implements DigestNotifier {
     );
   }
 
+  /// Exact alarms where they need no special permission, inexact ones
+  /// elsewhere. Up to Android 11 an inexact alarm may fire up to three
+  /// quarters of its lead time late, which for a digest planned weeks ahead
+  /// would be days, but exact alarms are free there. From Android 12 exact
+  /// alarms need a permission, and inexact ones fire within an hour of their
+  /// time, which is fine for a daily digest.
+  Future<AndroidScheduleMode> _scheduleMode() async {
+    try {
+      final exact = await _android?.canScheduleExactNotifications() ?? false;
+      return exact
+          ? AndroidScheduleMode.exactAllowWhileIdle
+          : AndroidScheduleMode.inexactAllowWhileIdle;
+    } on Exception {
+      return AndroidScheduleMode.inexactAllowWhileIdle;
+    }
+  }
+
   @override
   Future<void> replaceSchedule(List<ScheduledDigest> digests) async {
     await initialize();
     await _plugin.cancelAllPendingNotifications();
+    final mode = await _scheduleMode();
     final now = DateTime.now();
     for (final scheduled in digests) {
       if (!scheduled.fireAt.isAfter(now)) continue;
@@ -109,7 +127,7 @@ class LocalDigestNotifier implements DigestNotifier {
         // across time zones.
         scheduledDate: tz.TZDateTime.from(scheduled.fireAt.toUtc(), tz.UTC),
         notificationDetails: _details(digest.title, digest.lines),
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        androidScheduleMode: mode,
         title: digest.title,
         body: digest.summary,
         payload: 'digest:${digest.day.toIso()}',
