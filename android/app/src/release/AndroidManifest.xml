@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Shelf-life is local-first and never goes online. Libraries such as
+         ML Kit add network access for usage logging, so release builds strip
+         it. Debug and profile builds keep it for the Flutter tool. -->
+    <uses-permission
+        android:name="android.permission.INTERNET"
+        tools:node="remove" />
+</manifest>

@@ -1,0 +1,85 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shelf_life/src/domain/calendar_date.dart';
+import 'package:shelf_life/src/domain/digest.dart';
+import 'package:shelf_life/src/domain/item.dart';
+import 'package:shelf_life/src/domain/label_rule.dart';
+import 'package:shelf_life/src/domain/settings.dart';
+
+final now = DateTime(2026, 12, 20, 9, 30);
+final today = CalendarDate(2026, 12, 20);
+const settings = AppSettings(leadDays: 2, digestHour: 8, digestMinute: 0);
+
+ShelfItem useBy(String name, CalendarDate date, {ItemStatus status = ItemStatus.active}) =>
+    ShelfItem.create(name: name, now: now).copyWith(
+      rules: [PrintedDateRule(kind: DateKind.useBy, date: date)],
+      status: status,
+    );
+
+void main() {
+  final items = [
+    useBy('Milk', today),
+    useBy('Yogurt', today.addDays(1)),
+    useBy('Ham', today.addDays(5)),
+    useBy('Bread', today.addDays(-1)),
+    useBy('Cheese', today.addDays(-10)),
+    useBy('Old soup', today, status: ItemStatus.used),
+  ];
+
+  test('a day groups what is due, what is close and what just lapsed', () {
+    final digest = DigestPlanner.build(items, today, settings);
+    expect(digest.dueToday.map((e) => e.item.name), ['Milk']);
+    expect(digest.dueSoon.map((e) => e.item.name), ['Yogurt']);
+    expect(digest.lapsed.map((e) => e.item.name), ['Bread']);
+    expect(digest.olderExpiredCount, 1);
+    expect(digest.title, 'Milk expires today');
+    expect(digest.summary, 'Expired: Bread · Today: Milk · Tomorrow: Yogurt · 1 already expired');
+    expect(digest.lines, [
+      'Expired yesterday · Bread',
+      'Today · Milk',
+      'Tomorrow · Yogurt',
+      '1 more already expired - check your shelf',
+    ]);
+  });
+
+  test('titles count several items', () {
+    final digest = DigestPlanner.build(
+      [useBy('A', today), useBy('B', today)],
+      today,
+      settings,
+    );
+    expect(digest.title, '2 items expire today');
+    final soon = DigestPlanner.build([useBy('Ham', today.addDays(2))], today, settings);
+    expect(soon.title, 'Ham expires in 2 days');
+  });
+
+  test('items lapsed long ago never cause a digest on their own', () {
+    final digest = DigestPlanner.build([useBy('Cheese', today.addDays(-10))], today, settings);
+    expect(digest.isEmpty, isTrue);
+  });
+
+  test('a per-item warning window overrides the default', () {
+    final early = useBy('Wine', today.addDays(6)).copyWith(leadDays: 7);
+    expect(DigestPlanner.build([early], today, settings).dueSoon, hasLength(1));
+  });
+
+  test('the plan has one digest per day, only on days that need one', () {
+    final plan = DigestPlanner.plan(items, settings, now);
+    expect(
+      plan.map((d) => d.digest.day),
+      [for (var offset = 1; offset <= 6; offset++) today.addDays(offset)],
+    );
+    expect(plan.first.id, 20261221);
+    expect(plan.first.fireAt, DateTime(2026, 12, 21, 8));
+    expect(plan.first.digest.title, 'Yogurt expires today');
+  });
+
+  test("today's digest is planned while its time is still ahead", () {
+    final plan = DigestPlanner.plan(items, settings, DateTime(2026, 12, 20, 7));
+    expect(plan.first.digest.day, today);
+  });
+
+  test('nothing is planned when the digest is off or the shelf is empty', () {
+    expect(DigestPlanner.plan(items, settings.copyWith(digestEnabled: false), now), isEmpty);
+    expect(DigestPlanner.plan(const [], settings, now), isEmpty);
+  });
+}

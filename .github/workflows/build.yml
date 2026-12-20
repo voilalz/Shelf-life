@@ -1,0 +1,144 @@
+name: Build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.50.3'
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: Analyze and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: subosito/flutter-action@v2.24.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Get packages
+        run: flutter pub get 2>&1 | tee pub.log
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee analyze.log
+
+      - name: Test
+        run: flutter test --reporter expanded 2>&1 | tee test.log
+
+      - name: Summarize logs as annotations
+        if: always()
+        run: |
+          annotate() {
+            local level="$1" file="$2"
+            [ -s "$file" ] || return 0
+            local text
+            text=$(tail -n 160 "$file" | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | sed -e ':a;N;$!ba;s/\n/%0A/g')
+            echo "::${level} title=${file}::${text}"
+          }
+          annotate notice analyze.log
+          if [ "${{ job.status }}" != "success" ]; then
+            annotate error pub.log
+            annotate error test.log
+          fi
+
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      KEYSTORE_BASE64: ${{ secrets.SHELFLIFE_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2.24.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - uses: gradle/actions/setup-gradle@v6.5.0
+
+      - name: Use the private release key, if one is configured
+        if: env.KEYSTORE_BASE64 != ''
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          echo "SHELFLIFE_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        env:
+          SHELFLIFE_KEYSTORE_PASSWORD: ${{ secrets.SHELFLIFE_KEYSTORE_PASSWORD }}
+          SHELFLIFE_KEY_ALIAS: ${{ secrets.SHELFLIFE_KEY_ALIAS }}
+          SHELFLIFE_KEY_PASSWORD: ${{ secrets.SHELFLIFE_KEY_PASSWORD }}
+        run: |
+          flutter pub get
+          flutter build apk --release --build-number=${{ github.run_number }} 2>&1 | tee build.log
+
+      - name: Name the APK
+        id: apk
+        run: |
+          version=$(grep -E '^version:' pubspec.yaml | sed -E 's/version: *([0-9.]+).*/\1/')
+          name="shelf-life-${version}-build${{ github.run_number }}.apk"
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/${name}"
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+          ls -l dist
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: shelf-life-apk
+          path: dist/*.apk
+          if-no-files-found: error
+
+      # A draft release only repository maintainers can see, always holding
+      # the newest APK from the default branch. Handy for installing builds
+      # from a phone.
+      - name: Refresh the latest-build draft
+        if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '.[] | select(.draft and .tag_name == "latest-build") | .id' |
+            while read -r id; do gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${id}"; done
+          gh release create latest-build "dist/${{ steps.apk.outputs.name }}" \
+            --draft --target "${GITHUB_SHA}" --title "Latest build (${GITHUB_SHA::7})" \
+            --notes "Newest APK built from ${GITHUB_SHA} by run ${{ github.run_number }}. This draft is private to maintainers and is replaced on every push."
+
+      - name: Publish a release for version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" "dist/${{ steps.apk.outputs.name }}" \
+            --title "Shelf-life ${GITHUB_REF_NAME}" --generate-notes
+
+      - name: Summarize the build log as an annotation
+        if: failure()
+        run: |
+          [ -s build.log ] || exit 0
+          text=$(grep -v '^\s*$' build.log | tail -n 160 | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | sed -e ':a;N;$!ba;s/\n/%0A/g')
+          echo "::error title=build.log::${text}"
