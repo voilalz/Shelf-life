@@ -65,6 +65,13 @@ android {
                 signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
+
+    lint {
+        // Android Lint from AGP 9.3 crashes while analysing image_picker's
+        // Java sources (NoSuchMethodError in its doc-comment parser). Lint is
+        // not needed to produce the APK, so skip the release-time check.
+        checkReleaseBuilds = false
+    }
 }
 
 kotlin {
