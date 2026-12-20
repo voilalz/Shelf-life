@@ -63,14 +63,6 @@ android {
         release {
             signingConfig =
                 signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
-            ndk {
-                // Release builds target ARM phones (see the build command in
-                // CI). Without this filter, plugins would still add x86_64
-                // libraries, and an x86_64 device would then pick that folder,
-                // which has no Flutter engine, and fail to start. Debug builds
-                // keep every ABI so emulators work.
-                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
-            }
         }
     }
 
@@ -88,6 +80,18 @@ android {
         // Java sources (NoSuchMethodError in its doc-comment parser). Lint is
         // not needed to produce the APK, so skip the release-time check.
         checkReleaseBuilds = false
+    }
+}
+
+// Release builds target ARM phones only (see --target-platform in CI). The
+// Flutter Gradle plugin resets the ABI filters to include x86_64, so plugins
+// would still ship x86_64 libraries without the Flutter engine, and an x86_64
+// device would pick that folder and fail to start. Leave x86_64 out of release
+// APKs so such devices refuse the install cleanly instead. Debug builds keep
+// every ABI so emulators work.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.excludes.addAll(listOf("lib/x86_64/**", "**/x86_64/*.so"))
     }
 }
 
