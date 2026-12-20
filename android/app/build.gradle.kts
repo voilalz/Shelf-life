@@ -63,6 +63,14 @@ android {
         release {
             signingConfig =
                 signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            ndk {
+                // Release builds target ARM phones (see the build command in
+                // CI). Without this filter, plugins would still add x86_64
+                // libraries, and an x86_64 device would then pick that folder,
+                // which has no Flutter engine, and fail to start. Debug builds
+                // keep every ABI so emulators work.
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
         }
     }
 
