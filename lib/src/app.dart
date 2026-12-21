@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n/localizations.dart';
 import 'services/ocr_service.dart';
 import 'state/shelf_controller.dart';
 import 'ui/home_page.dart';
@@ -50,6 +51,9 @@ class ShelfLifeApp extends StatefulWidget {
 
 class _ShelfLifeAppState extends State<ShelfLifeApp>
     with WidgetsBindingObserver {
+  final ThemeData _lightTheme = buildShelfTheme(Brightness.light);
+  final ThemeData _darkTheme = buildShelfTheme(Brightness.dark);
+
   @override
   void initState() {
     super.initState();
@@ -67,17 +71,37 @@ class _ShelfLifeAppState extends State<ShelfLifeApp>
     if (state == AppLifecycleState.resumed) widget.controller.onResumed();
   }
 
+  /// The phone's language list changed. This matters while the language
+  /// setting follows the phone.
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    widget.controller.systemLanguageChanged(
+      languageForLocales(
+        locales ?? WidgetsBinding.instance.platformDispatcher.locales,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AppScope(
       controller: widget.controller,
       scanner: widget.scanner,
-      child: MaterialApp(
-        title: 'Shelf-life',
-        debugShowCheckedModeBanner: false,
-        theme: buildShelfTheme(Brightness.light),
-        darkTheme: buildShelfTheme(Brightness.dark),
-        home: const HomePage(),
+      // Rebuilt when the language setting changes. The locale is always set
+      // explicitly, so the screens and the notifications, which the
+      // controller words, are in the same language.
+      child: ListenableBuilder(
+        listenable: widget.controller,
+        builder: (context, _) => MaterialApp(
+          title: 'Shelf-life',
+          debugShowCheckedModeBanner: false,
+          theme: _lightTheme,
+          darkTheme: _darkTheme,
+          locale: widget.controller.displayLanguage.locale,
+          supportedLocales: supportedLocales,
+          localizationsDelegates: localizationsDelegates,
+          home: const HomePage(),
+        ),
       ),
     );
   }

@@ -1,5 +1,4 @@
 import 'calendar_date.dart';
-import 'date_text.dart';
 import 'effective_date.dart';
 import 'item.dart';
 import 'settings.dart';
@@ -19,7 +18,8 @@ class DigestEntry {
   final int daysLeft;
 }
 
-/// What one day's notification says.
+/// What one day's notification is about. [ShelfStrings] words it, so it
+/// can be sent in the app's language.
 class DailyDigest {
   const DailyDigest({
     required this.day,
@@ -50,50 +50,6 @@ class DailyDigest {
   int get itemCount => dueToday.length + dueSoon.length + lapsed.length;
 
   List<DigestEntry> get allEntries => [...lapsed, ...dueToday, ...dueSoon];
-
-  String get title {
-    if (dueToday.isNotEmpty) {
-      return dueToday.length == 1
-          ? '${dueToday.first.item.name} expires today'
-          : '${dueToday.length} items expire today';
-    }
-    if (dueSoon.isNotEmpty) {
-      if (dueSoon.length == 1) {
-        final entry = dueSoon.first;
-        return '${entry.item.name} expires ${DateText.relative(entry.effectiveDate, day)}';
-      }
-      return '${dueSoon.length} items expire soon';
-    }
-    if (lapsed.length == 1) return '${lapsed.first.item.name} expired yesterday';
-    return '${lapsed.length} items expired yesterday';
-  }
-
-  /// One line for the collapsed notification, grouped by day:
-  /// "Today: Milk · Tomorrow: Ham, Eggs · Fri: Spinach".
-  String get summary {
-    final groups = <String, List<String>>{};
-    for (final entry in allEntries) {
-      final label = entry.daysLeft < 0
-          ? 'Expired'
-          : DateText.digestDay(entry.effectiveDate, day);
-      groups.putIfAbsent(label, () => []).add(entry.item.name);
-    }
-    final parts = [
-      for (final group in groups.entries) '${group.key}: ${group.value.join(', ')}',
-    ];
-    if (olderExpiredCount > 0) {
-      parts.add('$olderExpiredCount already expired');
-    }
-    return parts.join(' · ');
-  }
-
-  /// One line per item for the expanded notification.
-  List<String> get lines => [
-    for (final entry in allEntries)
-      '${entry.daysLeft < 0 ? 'Expired yesterday' : DateText.digestDay(entry.effectiveDate, day)} · ${entry.item.name}',
-    if (olderExpiredCount > 0)
-      '$olderExpiredCount more already expired - check your shelf',
-  ];
 }
 
 /// A digest with the moment it should be shown.

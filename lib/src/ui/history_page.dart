@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../domain/calendar_date.dart';
-import '../domain/date_text.dart';
 import '../domain/item.dart';
+import '../l10n/localizations.dart';
 import 'widgets.dart';
 
 enum _HistoryAction { restore, delete }
@@ -18,24 +18,23 @@ class HistoryPage extends StatelessWidget {
     final items = controller.historyItems;
     final today = controller.today;
     final theme = Theme.of(context);
+    final s = context.strings;
     final used = items.where((item) => item.status == ItemStatus.used).length;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('History'),
+        title: Text(s.history),
         actions: [
           if (items.isNotEmpty)
             IconButton(
-              tooltip: 'Clear history',
+              tooltip: s.clearHistory,
               icon: const Icon(Icons.delete_sweep_outlined),
               onPressed: () async {
                 final confirmed = await confirmAction(
                   context,
-                  title: 'Clear history?',
-                  message:
-                      'All ${items.length} used up and thrown out items will '
-                      'be deleted for good.',
-                  confirmLabel: 'Clear',
+                  title: s.clearHistoryTitle,
+                  message: s.clearHistoryMessage(items.length),
+                  confirmLabel: s.clear,
                   destructive: true,
                 );
                 if (confirmed) await controller.clearHistory();
@@ -48,7 +47,7 @@ class HistoryPage extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(32),
                 child: Text(
-                  'Items you mark used up or thrown out appear here.',
+                  s.historyEmpty,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyLarge?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
@@ -63,7 +62,7 @@ class HistoryPage extends StatelessWidget {
                   return Padding(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                     child: Text(
-                      '$used used up, ${items.length - used} thrown out',
+                      s.historySummary(used, items.length - used),
                       style: theme.textTheme.titleSmall,
                     ),
                   );
@@ -79,29 +78,35 @@ class HistoryPage extends StatelessWidget {
                   ),
                   title: Text(item.name),
                   subtitle: Text(
-                    '${wasUsed ? 'Used up' : 'Thrown out'} '
-                    '${DateText.short(closed, today: today)} · ${item.spot.label}',
+                    s.historyLine(
+                      used: wasUsed,
+                      date: s.shortDate(closed, today: today),
+                      spot: s.spotName(item.spot),
+                    ),
                   ),
                   trailing: PopupMenuButton<_HistoryAction>(
-                    tooltip: 'Options',
+                    tooltip: s.options,
                     onSelected: (action) async {
                       if (action == _HistoryAction.restore) {
                         await controller.reopenItem(item.id);
                         if (context.mounted) {
-                          showMessage(context, '${item.name} is back on the shelf');
+                          showMessage(
+                            context,
+                            context.strings.backOnShelf(item.name),
+                          );
                         }
                       } else {
                         await controller.deleteItem(item.id);
                       }
                     },
-                    itemBuilder: (context) => const [
+                    itemBuilder: (context) => [
                       PopupMenuItem(
                         value: _HistoryAction.restore,
-                        child: Text('Put back on the shelf'),
+                        child: Text(s.putBackOnShelf),
                       ),
                       PopupMenuItem(
                         value: _HistoryAction.delete,
-                        child: Text('Delete for good'),
+                        child: Text(s.deleteForGood),
                       ),
                     ],
                   ),

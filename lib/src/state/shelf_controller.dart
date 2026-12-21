@@ -8,6 +8,7 @@ import '../domain/digest.dart';
 import '../domain/effective_date.dart';
 import '../domain/item.dart';
 import '../domain/settings.dart';
+import '../l10n/strings.dart';
 import '../services/notification_service.dart';
 
 /// The result of importing a backup.
@@ -21,15 +22,21 @@ class ImportSummary {
 /// Holds the shelf, saves every change, and keeps the digest schedule in
 /// step with it.
 class ShelfController extends ChangeNotifier {
+  /// [systemLanguage] is the phone's language as far as the app has it,
+  /// used while the language setting follows the phone.
   ShelfController({
     required this.store,
     required this.notifier,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+    AppLanguage systemLanguage = AppLanguage.en,
+  }) : assert(systemLanguage != AppLanguage.system),
+       _clock = clock ?? DateTime.now,
+       _systemLanguage = systemLanguage;
 
   final ShelfStore store;
   final DigestNotifier notifier;
   final DateTime Function() _clock;
+  AppLanguage _systemLanguage;
 
   List<ShelfItem> _items = const [];
   AppSettings _settings = const AppSettings();
@@ -43,6 +50,20 @@ class ShelfController extends ChangeNotifier {
   bool get isLoaded => _loaded;
 
   AppSettings get settings => _settings;
+
+  /// The phone's language, as far as the app is translated into it.
+  AppLanguage get systemLanguage => _systemLanguage;
+
+  /// The language the app is shown in: the one picked in Settings, or the
+  /// phone's. Never [AppLanguage.system].
+  AppLanguage get displayLanguage {
+    final chosen = _settings.language;
+    return chosen == AppLanguage.system ? _systemLanguage : chosen;
+  }
+
+  /// The app's words in [displayLanguage], for text made away from the
+  /// screens, such as notifications.
+  ShelfStrings get strings => stringsFor(displayLanguage);
 
   DateTime now() => _clock();
 
@@ -68,7 +89,9 @@ class ShelfController extends ChangeNotifier {
   /// Why the last attempt to schedule digests failed, if it did.
   String? get scheduleError => _scheduleError;
 
-  String? get recoveryNote => store.recoveryNote;
+  /// The name a damaged shelf file was set aside under, if [load] found
+  /// one.
+  String? get setAsideFileName => store.setAsideFileName;
 
   /// Digests that will be sent, soonest first.
   List<ScheduledDigest> get plannedDigests => _plan;
@@ -129,7 +152,7 @@ class ShelfController extends ChangeNotifier {
     try {
       await notifier.initialize();
       _notificationsAllowed = await notifier.notificationsAllowed();
-      await notifier.replaceSchedule(_plan);
+      await notifier.replaceSchedule(_plan, strings);
       _scheduleError = null;
     } catch (error) {
       _scheduleError = '$error';
@@ -142,6 +165,17 @@ class ShelfController extends ChangeNotifier {
   void onResumed() {
     notifyListeners();
     unawaited(refreshDigests());
+  }
+
+  /// Called when the phone's languages change. While the app follows the
+  /// phone, the scheduled digests are reworded to match.
+  void systemLanguageChanged(AppLanguage language) {
+    assert(language != AppLanguage.system);
+    if (language == _systemLanguage) return;
+    final before = displayLanguage;
+    _systemLanguage = language;
+    notifyListeners();
+    if (displayLanguage != before) unawaited(refreshDigests());
   }
 
   Future<void> _commit(List<ShelfItem> items) async {
@@ -199,6 +233,11 @@ class ShelfController extends ChangeNotifier {
     unawaited(refreshDigests());
   }
 
+  /// Shows the app in [language], or the phone's language for
+  /// [AppLanguage.system]. Digests already scheduled are reworded.
+  Future<void> setLanguage(AppLanguage language) =>
+      updateSettings(_settings.copyWith(language: language));
+
   Future<bool> requestNotificationPermission() async {
     try {
       final allowed = await notifier.requestPermission();
@@ -219,19 +258,22 @@ class ShelfController extends ChangeNotifier {
   /// Posts a digest immediately. When nothing is due it posts a short note
   /// instead, so the user can still see that notifications work.
   Future<void> sendTestDigest() async {
+    final words = strings;
     final digest = todaysDigest();
     if (digest.isEmpty) {
       await notifier.showNow(
-        title: 'Nothing expires in the next ${_settings.leadDays} days',
-        summary: 'Shelf-life will message you when something is close.',
-        lines: const ['Shelf-life will message you when something is close.'],
+        strings: words,
+        title: words.testDigestNothingTitle(_settings.leadDays),
+        summary: words.testDigestNothingBody,
+        lines: [words.testDigestNothingBody],
       );
       return;
     }
     await notifier.showNow(
-      title: digest.title,
-      summary: digest.summary,
-      lines: digest.lines,
+      strings: words,
+      title: words.digestTitle(digest),
+      summary: words.digestSummary(digest),
+      lines: words.digestLines(digest),
     );
   }
 
@@ -240,11 +282,19 @@ class ShelfController extends ChangeNotifier {
 
   /// Imports a backup made by [exportBackup]. With [replace] the current
   /// shelf is swapped for the backup; otherwise the two are merged.
-  /// Throws a [FormatException] for files that are not Shelf-life backups.
+  /// Throws a [BackupFormatException] for files that are not Shelf-life
+  /// backups.
+  ///
+  /// The language stays as it is: it is how this phone's user reads the
+  /// app, not part of the shelf, and a backup from another phone or an
+  /// older version would otherwise switch it.
   Future<ImportSummary> importBackup(String text, {bool replace = false}) async {
     final snapshot = ShelfCodec.decode(text);
     if (replace) {
-      if (snapshot.settings != null) _settings = snapshot.settings!;
+      final restored = snapshot.settings;
+      if (restored != null) {
+        _settings = restored.copyWith(language: _settings.language);
+      }
       await _commit(List.of(snapshot.items));
       return ImportSummary(added: snapshot.items.length, updated: 0);
     }

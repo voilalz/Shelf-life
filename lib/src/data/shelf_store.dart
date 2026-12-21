@@ -16,6 +16,18 @@ class ShelfSnapshot {
   final AppSettings? settings;
 }
 
+/// Why a file could not be read as a Shelf-life backup.
+enum BackupProblem { notJson, notShelfLife, newerVersion }
+
+/// A [FormatException] that says which [BackupProblem] it is, so the screen
+/// can explain it in the user's language. [message] stays in English, for
+/// logs.
+class BackupFormatException extends FormatException {
+  const BackupFormatException(this.problem, String message) : super(message);
+
+  final BackupProblem problem;
+}
+
 /// The JSON format used both for the app's own file and for backups, so a
 /// backup is a plain copy of the shelf.
 abstract final class ShelfCodec {
@@ -36,21 +48,28 @@ abstract final class ShelfCodec {
     });
   }
 
-  /// Throws a [FormatException] if [text] is not a Shelf-life file.
+  /// Throws a [BackupFormatException] if [text] is not a Shelf-life file.
   /// Individual damaged items are skipped rather than failing the whole file.
   static ShelfSnapshot decode(String text) {
     Object? json;
     try {
       json = jsonDecode(text);
     } on FormatException {
-      throw const FormatException('This file is not valid JSON.');
+      throw const BackupFormatException(
+        BackupProblem.notJson,
+        'This file is not valid JSON.',
+      );
     }
     if (json is! Map || json['app'] != appId) {
-      throw const FormatException('This is not a Shelf-life backup.');
+      throw const BackupFormatException(
+        BackupProblem.notShelfLife,
+        'This is not a Shelf-life backup.',
+      );
     }
     final format = json['format'];
     if (format is int && format > formatVersion) {
-      throw const FormatException(
+      throw const BackupFormatException(
+        BackupProblem.newerVersion,
         'This backup comes from a newer version of Shelf-life.',
       );
     }
@@ -94,8 +113,9 @@ abstract class ShelfStore {
 
   Future<void> save(List<ShelfItem> items, AppSettings settings);
 
-  /// Set when [load] found a damaged file and started over.
-  String? get recoveryNote;
+  /// Set when [load] found a damaged file and started over: the name the
+  /// damaged file was kept under.
+  String? get setAsideFileName;
 }
 
 /// Keeps the shelf in one JSON file in the app's private storage. Writes go
@@ -113,7 +133,7 @@ class FileShelfStore implements ShelfStore {
   Future<void> _lastWrite = Future<void>.value();
 
   @override
-  String? recoveryNote;
+  String? setAsideFileName;
 
   File get _temp => File('${file.path}.tmp');
 
@@ -130,9 +150,7 @@ class FileShelfStore implements ShelfStore {
         '${file.path}.damaged-${DateTime.now().millisecondsSinceEpoch}',
       );
       await file.rename(aside.path);
-      recoveryNote =
-          'Your saved shelf could not be read, so Shelf-life started a new '
-          'one. The old file was kept as ${aside.uri.pathSegments.last}.';
+      setAsideFileName = aside.uri.pathSegments.last;
       return const ShelfSnapshot(items: []);
     }
   }
@@ -166,7 +184,7 @@ class MemoryShelfStore implements ShelfStore {
   ShelfSnapshot get snapshot => _snapshot;
 
   @override
-  String? get recoveryNote => null;
+  String? get setAsideFileName => null;
 
   @override
   Future<ShelfSnapshot> load() async => _snapshot;

@@ -1,38 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/calendar_date.dart';
-import '../domain/date_text.dart';
 import '../domain/effective_date.dart';
 import '../domain/item.dart';
 import '../domain/label_rule.dart';
+import '../l10n/localizations.dart';
 import 'theme.dart';
-
-/// A short title for a rule, such as "Use by Dec 28" or "3 days once opened".
-String ruleTitle(LabelRule rule, CalendarDate today) {
-  switch (rule) {
-    case final PrintedDateRule printed:
-      final when = printed.precision == DatePrecision.month
-          ? DateText.monthYear(printed.date)
-          : DateText.short(printed.date, today: today);
-      return '${printed.kind.label} $when';
-    case final AfterOpeningRule opening:
-      return opening.duration.amount == 0 &&
-              opening.duration.unit == DurationUnit.day
-          ? 'Same day once opened'
-          : '${opening.duration.describe()} once opened';
-    case final AfterPurchaseRule purchase:
-      return '${purchase.duration.describe()} from purchase';
-    case final ShelfLifeRule life:
-      final produced = life.producedOn;
-      final duration = life.duration;
-      if (produced != null && duration != null) {
-        return 'Made ${DateText.short(produced, today: today)}, keeps ${duration.describe()}';
-      }
-      if (duration != null) return 'Keeps ${duration.describe()} from production';
-      if (produced != null) return 'Made ${DateText.short(produced, today: today)}';
-      return 'Shelf life';
-  }
-}
 
 IconData ruleIcon(LabelRule rule) => switch (rule) {
   PrintedDateRule() => Icons.event_outlined,
@@ -52,7 +25,9 @@ class DaysBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = context.strings;
     final (background, foreground) = urgencyColors(urgency, theme.colorScheme);
+    final labelStyle = theme.textTheme.labelSmall?.copyWith(color: foreground);
     final days = daysLeft;
     final Widget content;
     final String semantics;
@@ -66,21 +41,11 @@ class DaysBadge extends StatelessWidget {
             size: 20,
             color: foreground,
           ),
-          Text(
-            waiting ? 'sealed' : 'no date',
-            style: theme.textTheme.labelSmall?.copyWith(color: foreground),
-          ),
+          _BadgeLabel(waiting ? s.badgeSealed : s.badgeNoDate, labelStyle),
         ],
       );
-      semantics = waiting ? 'Starts counting once opened' : 'No date yet';
+      semantics = waiting ? s.badgeSealedSemantics : s.noDateYet;
     } else {
-      final label = days < 0
-          ? 'late'
-          : days == 0
-          ? 'today'
-          : days == 1
-          ? 'day'
-          : 'days';
       content = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -92,17 +57,10 @@ class DaysBadge extends StatelessWidget {
               height: 1.1,
             ),
           ),
-          Text(
-            label,
-            style: theme.textTheme.labelSmall?.copyWith(color: foreground),
-          ),
+          _BadgeLabel(s.badgeUnit(days), labelStyle),
         ],
       );
-      semantics = days < 0
-          ? 'Expired ${-days} ${-days == 1 ? 'day' : 'days'} ago'
-          : days == 0
-          ? 'Last day today'
-          : '$days ${days == 1 ? 'day' : 'days'} left';
+      semantics = s.badgeSemantics(days);
     }
     return Semantics(
       label: semantics,
@@ -116,6 +74,27 @@ class DaysBadge extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
         ),
         child: content,
+      ),
+    );
+  }
+}
+
+/// The word under a badge's number or icon. Words differ in length from
+/// language to language, so a long one shrinks to fit the badge instead of
+/// overflowing it.
+class _BadgeLabel extends StatelessWidget {
+  const _BadgeLabel(this.text, this.style);
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(text, maxLines: 1, style: style),
       ),
     );
   }
@@ -140,6 +119,7 @@ class EffectiveDateCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = context.strings;
     final date = effective.date;
     final urgency = UrgencyRules.classify(effective, today, leadDays);
     final (background, foreground) = urgencyColors(urgency, theme.colorScheme);
@@ -147,29 +127,28 @@ class EffectiveDateCard extends StatelessWidget {
     final String detail;
     if (date != null) {
       final days = today.daysUntil(date);
-      headline = days < 0
-          ? 'Expired ${DateText.withWeekday(date, today: today)}'
-          : 'Good until ${DateText.withWeekday(date, today: today)}';
-      final relative = DateText.relative(date, today);
+      final when = s.dateWithWeekday(date, today: today);
+      headline = days < 0 ? s.expiredOn(when) : s.goodUntil(when);
+      final relative = s.relative(date, today);
       detail = effective.isOverride
-          ? 'Your own date, $relative'
+          ? s.ownDateDetail(relative)
           : effective.advisoryOnly
-          ? 'Only a shop date was found, $relative'
+          ? s.shopDateOnlyDetail(relative)
           : days < 0
-          ? 'Lapsed $relative'
-          : 'Last good day is $relative';
+          ? s.lapsedDetail(relative)
+          : s.lastGoodDayDetail(relative);
     } else if (effective.waitingForOpening.isNotEmpty) {
       final rule = effective.waitingForOpening.first.rule as AfterOpeningRule;
-      headline = 'Counts down once opened';
-      detail = 'Keeps ${rule.duration.describe()} after opening';
+      headline = s.countsDownOnceOpened;
+      detail = s.keepsAfterOpening(rule.duration);
     } else if (effective.incomplete.isNotEmpty) {
-      headline = 'Almost there';
+      headline = s.almostThere;
       detail = effective.incomplete.first.state == OutcomeState.needsProductionDate
-          ? 'Add the production date to get a date'
-          : 'Add the shelf life to get a date';
+          ? s.addProductionDateToGetDate
+          : s.addShelfLifeToGetDate;
     } else {
-      headline = 'No date yet';
-      detail = 'Scan or type the label, or add a date below';
+      headline = s.noDateYet;
+      detail = s.scanOrTypeLabel;
     }
 
     return Card.filled(
@@ -228,15 +207,17 @@ class _OutcomeLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = context.strings;
     final date = outcome.date;
-    final explanation = outcome.explain(
+    final explanation = s.ruleSource(
+      outcome.rule,
       today: today,
       openedOn: item.openedOn,
       purchasedOn: item.purchasedOn,
     );
     final text = date == null
         ? explanation
-        : '$explanation → ${DateText.short(date, today: today)}';
+        : '$explanation → ${s.shortDate(date, today: today)}';
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Row(
@@ -338,7 +319,7 @@ Future<bool> confirmAction(
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
+            child: Text(context.strings.cancel),
           ),
           FilledButton(
             style: destructive

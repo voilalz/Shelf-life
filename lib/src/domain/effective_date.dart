@@ -1,5 +1,4 @@
 import 'calendar_date.dart';
-import 'date_text.dart';
 import 'item.dart';
 import 'label_rule.dart';
 
@@ -29,39 +28,6 @@ class RuleOutcome {
   final CalendarDate? date;
 
   bool get isDated => date != null;
-
-  /// A short line saying where the date comes from, such as
-  /// "Opened Dec 20 + 3 days" or "Best before date".
-  String explain({CalendarDate? today, CalendarDate? openedOn, CalendarDate? purchasedOn}) {
-    switch (rule) {
-      case final PrintedDateRule rule:
-        if (rule.precision == DatePrecision.month) {
-          return '${rule.kind.label} ${DateText.monthYear(rule.date)} (end of month)';
-        }
-        return '${rule.kind.label} date';
-      case final AfterOpeningRule rule:
-        if (openedOn == null) {
-          return '${rule.duration.describe()} once opened';
-        }
-        return 'Opened ${DateText.short(openedOn, today: today)} + ${rule.duration.describe()}';
-      case final AfterPurchaseRule rule:
-        final start = purchasedOn == null
-            ? 'Bought'
-            : 'Bought ${DateText.short(purchasedOn, today: today)}';
-        return '$start + ${rule.duration.describe()}';
-      case final ShelfLifeRule rule:
-        final produced = rule.producedOn;
-        final duration = rule.duration;
-        if (produced == null && duration == null) return 'Shelf life';
-        if (produced == null) {
-          return 'Shelf life ${duration!.describe()} - add the production date';
-        }
-        if (duration == null) {
-          return 'Made ${DateText.short(produced, today: today)} - add the shelf life';
-        }
-        return 'Made ${DateText.short(produced, today: today)} + ${duration.describe()}';
-    }
-  }
 }
 
 /// The single date that matters for an item, and how it was reached.
