@@ -5,12 +5,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../domain/calendar_date.dart';
-import '../domain/date_text.dart';
 import '../domain/effective_date.dart';
 import '../domain/item.dart';
 import '../domain/label_parser.dart';
 import '../domain/label_rule.dart';
 import '../domain/settings.dart';
+import '../l10n/localizations.dart';
 import '../services/ocr_service.dart';
 import '../state/shelf_controller.dart';
 import 'home_page.dart' show SpotChips;
@@ -48,7 +48,7 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
   int? _leadDays;
   List<LabelRule> _labelRules = [];
   List<LabelRule> _manualRules = [];
-  List<String> _parseNotes = [];
+  List<ParseNote> _parseNotes = [];
 
   /// Label rules the user removed or replaced, kept out of later parses.
   final Set<LabelRule> _suppressed = {};
@@ -152,10 +152,7 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
       if (!mounted || text == null) return;
       final found = text.trim();
       if (found.isEmpty) {
-        showMessage(
-          context,
-          'No text found. Try again closer to the dates, or type them in.',
-        );
+        showMessage(context, context.strings.noTextFound);
         return;
       }
       final current = _label.text.trim();
@@ -163,16 +160,13 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
       _dirty = true;
       _reparse();
       if (_labelRules.isEmpty) {
-        showMessage(
-          context,
-          'Read the label, but found no dates. Check the text below.',
-        );
+        showMessage(context, context.strings.noDatesFound);
       }
     } on PlatformException catch (error) {
       if (mounted) {
         showMessage(
           context,
-          'Could not read the photo: ${error.message ?? error.code}',
+          context.strings.couldNotReadPhoto(error.message ?? error.code),
         );
       }
     } finally {
@@ -227,7 +221,7 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
       context,
       initial: _purchasedOn,
       today: _controller.today,
-      helpText: 'Bought on',
+      helpText: context.strings.boughtOnHelp,
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -241,7 +235,7 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
       context,
       initial: _openedOn ?? _controller.today,
       today: _controller.today,
-      helpText: 'Opened on',
+      helpText: context.strings.openedOnHelp,
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -256,7 +250,7 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
       context,
       initial: _overrideDate ?? effective ?? _controller.today,
       today: _controller.today,
-      helpText: 'Good until',
+      helpText: context.strings.goodUntilHelp,
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -268,7 +262,7 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
   Future<void> _save() async {
     final name = _name.text.trim();
     if (name.isEmpty) {
-      setState(() => _nameError = 'Give it a name');
+      setState(() => _nameError = context.strings.giveItAName);
       return;
     }
     final navigator = Navigator.of(context);
@@ -284,12 +278,13 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
-      showMessage(context, 'Could not save: $error');
+      showMessage(context, context.strings.couldNotSave('$error'));
     }
   }
 
   Future<void> _runAction(_EditorAction action) async {
     final navigator = Navigator.of(context);
+    final s = context.strings;
     switch (action) {
       case _EditorAction.used:
         await _controller.closeItem(_original.id, ItemStatus.used);
@@ -298,9 +293,9 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
       case _EditorAction.delete:
         final confirmed = await confirmAction(
           context,
-          title: 'Delete ${_original.name}?',
-          message: 'It will be removed for good, without going to History.',
-          confirmLabel: 'Delete',
+          title: s.deleteItemTitle(_original.name),
+          message: s.deleteItemMessage,
+          confirmLabel: s.delete,
           destructive: true,
         );
         if (!confirmed) return;
@@ -311,11 +306,12 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
   }
 
   Future<void> _confirmDiscard() async {
+    final s = context.strings;
     final discard = await confirmAction(
       context,
-      title: 'Discard changes?',
-      message: 'Your edits to this item will be lost.',
-      confirmLabel: 'Discard',
+      title: s.discardChangesTitle,
+      message: s.discardChangesMessage,
+      confirmLabel: s.discard,
       destructive: true,
     );
     if (discard && mounted) {
@@ -328,6 +324,7 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
   Widget build(BuildContext context) {
     final controller = AppScope.of(context).controller;
     final theme = Theme.of(context);
+    final s = context.strings;
     final today = controller.today;
     final draft = _draft;
     final effective = ExpiryEngine.evaluate(draft);
@@ -345,24 +342,24 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(_isNew ? 'Add item' : 'Edit item'),
+          title: Text(_isNew ? s.addItem : s.editItem),
           actions: [
             if (!_isNew)
               PopupMenuButton<_EditorAction>(
-                tooltip: 'More',
+                tooltip: s.more,
                 onSelected: _runAction,
-                itemBuilder: (context) => const [
+                itemBuilder: (context) => [
                   PopupMenuItem(
                     value: _EditorAction.used,
-                    child: Text('Mark used up'),
+                    child: Text(s.markUsedUp),
                   ),
                   PopupMenuItem(
                     value: _EditorAction.discarded,
-                    child: Text('Mark thrown out'),
+                    child: Text(s.markThrownOut),
                   ),
                   PopupMenuItem(
                     value: _EditorAction.delete,
-                    child: Text('Delete'),
+                    child: Text(s.delete),
                   ),
                 ],
               ),
@@ -377,8 +374,8 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.next,
               decoration: InputDecoration(
-                labelText: 'Name',
-                hintText: 'Greek yogurt, sunscreen, soy sauce',
+                labelText: s.nameLabel,
+                hintText: s.nameHint,
                 errorText: _nameError,
               ),
               onChanged: (_) {
@@ -401,16 +398,15 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
               today: today,
               leadDays: lead,
             ),
-            const _Heading('Label'),
+            _Heading(s.labelHeading),
             TextField(
               controller: _label,
               minLines: 3,
               maxLines: 8,
               keyboardType: TextInputType.multiline,
-              decoration: const InputDecoration(
-                labelText: 'What the label says',
-                hintText:
-                    'Best before 12 MAR 2027\nOnce opened use within 5 days\n生产日期 2026-06-01 保质期 12个月',
+              decoration: InputDecoration(
+                labelText: s.labelFieldLabel,
+                hintText: s.labelFieldHint,
                 alignLabelWithHint: true,
               ),
               onChanged: _onLabelChanged,
@@ -428,14 +424,14 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.photo_camera_outlined),
-                  label: const Text('Scan label'),
+                  label: Text(s.scanLabel),
                 ),
                 OutlinedButton.icon(
                   onPressed: _scanning
                       ? null
                       : () => _scan(ScanSource.gallery),
                   icon: const Icon(Icons.photo_library_outlined),
-                  label: const Text('From photo'),
+                  label: Text(s.fromPhoto),
                 ),
               ],
             ),
@@ -448,31 +444,33 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
                 onTap: () => _editRule(rule),
                 onRemove: () => _removeRule(rule),
               ),
-            for (final note in _parseNotes) _NoteLine(note),
+            for (final note in _parseNotes) _NoteLine(s.parseNote(note)),
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(
                 onPressed: _addRule,
                 icon: const Icon(Icons.add),
-                label: const Text('Add a date or shelf life'),
+                label: Text(s.addDateOrShelfLife),
               ),
             ),
-            const _Heading('Dates'),
+            _Heading(s.datesHeading),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.shopping_bag_outlined),
-              title: const Text('Bought'),
-              subtitle: Text(DateText.withWeekday(_purchasedOn, today: today)),
+              title: Text(s.bought),
+              subtitle: Text(s.dateWithWeekday(_purchasedOn, today: today)),
               onTap: _pickPurchased,
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               secondary: const Icon(Icons.lock_open_outlined),
-              title: const Text('Opened'),
+              title: Text(s.opened),
               subtitle: Text(
                 _openedOn == null
-                    ? 'Still sealed'
-                    : '${DateText.withWeekday(_openedOn!, today: today)}. Tap the date to change it.',
+                    ? s.stillSealed
+                    : s.openedTapToChange(
+                        s.dateWithWeekday(_openedOn!, today: today),
+                      ),
               ),
               value: _openedOn != null,
               onChanged: (opened) => setState(() {
@@ -486,10 +484,10 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
                 child: TextButton.icon(
                   onPressed: _pickOpened,
                   icon: const Icon(Icons.edit_calendar_outlined),
-                  label: const Text('Change opening date'),
+                  label: Text(s.changeOpeningDate),
                 ),
               ),
-            const _Heading('Reminder'),
+            _Heading(s.reminderHeading),
             _LeadDaysRow(
               value: lead,
               isDefault: _leadDays == null,
@@ -503,16 +501,14 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
               leading: const Icon(Icons.edit_calendar_outlined),
               title: Text(
                 _overrideDate == null
-                    ? 'Use my own date'
-                    : 'My own date: ${DateText.withWeekday(_overrideDate!, today: today)}',
+                    ? s.useMyOwnDate
+                    : s.myOwnDate(s.dateWithWeekday(_overrideDate!, today: today)),
               ),
-              subtitle: const Text(
-                'Replaces the label dates, for example after freezing',
-              ),
+              subtitle: Text(s.ownDateSubtitle),
               trailing: _overrideDate == null
                   ? null
                   : IconButton(
-                      tooltip: 'Go back to the label dates',
+                      tooltip: s.backToLabelDates,
                       icon: const Icon(Icons.close),
                       onPressed: () => setState(() {
                         _overrideDate = null;
@@ -527,13 +523,18 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
               minLines: 1,
               maxLines: 4,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(labelText: 'Notes'),
+              decoration: InputDecoration(labelText: s.notesLabel),
               onChanged: (_) => _markDirty(),
             ),
             if (!_isNew) ...[
               const SizedBox(height: 16),
               Text(
-                'Added ${DateText.short(CalendarDate.fromDateTime(_original.createdAt), today: today)}',
+                s.addedOn(
+                  s.shortDate(
+                    CalendarDate.fromDateTime(_original.createdAt),
+                    today: today,
+                  ),
+                ),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -549,7 +550,7 @@ class _ItemEditorPageState extends State<ItemEditorPage> {
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(52),
               ),
-              child: Text(_isNew ? 'Save item' : 'Save changes'),
+              child: Text(_isNew ? s.saveItem : s.saveChanges),
             ),
           ),
         ),
@@ -597,6 +598,7 @@ class _RuleRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = context.strings;
     final state = outcome?.state;
     final needsInput =
         state == OutcomeState.needsProductionDate ||
@@ -604,13 +606,13 @@ class _RuleRow extends StatelessWidget {
     final snippet = rule.snippet;
     final String subtitle;
     if (state == OutcomeState.needsProductionDate) {
-      subtitle = 'Tap to add the production date';
+      subtitle = s.tapToAddProductionDate;
     } else if (state == OutcomeState.needsShelfLife) {
-      subtitle = 'Tap to add how long it keeps';
+      subtitle = s.tapToAddShelfLife;
     } else if (rule.source == RuleSource.label && snippet != null) {
-      subtitle = 'From the label: "$snippet"';
+      subtitle = s.fromTheLabel(snippet);
     } else {
-      subtitle = 'Added by you';
+      subtitle = s.addedByYou;
     }
     return ListTile(
       contentPadding: EdgeInsets.zero,
@@ -618,10 +620,10 @@ class _RuleRow extends StatelessWidget {
         needsInput ? Icons.error_outline : ruleIcon(rule),
         color: needsInput ? theme.colorScheme.error : null,
       ),
-      title: Text(ruleTitle(rule, today)),
+      title: Text(s.ruleTitle(rule, today)),
       subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
       trailing: IconButton(
-        tooltip: 'Remove',
+        tooltip: s.remove,
         icon: const Icon(Icons.close),
         onPressed: onRemove,
       ),
@@ -677,24 +679,22 @@ class _LeadDaysRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = value == 0
-        ? 'In the digest on the day itself'
-        : 'In the digest from $value ${value == 1 ? 'day' : 'days'} before';
+    final s = context.strings;
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.notifications_outlined),
-      title: Text(title),
-      subtitle: Text(isDefault ? 'App default' : 'Just for this item'),
+      title: Text(s.leadDaysTitle(value)),
+      subtitle: Text(isDefault ? s.appDefault : s.justForThisItem),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           IconButton(
-            tooltip: 'Fewer days',
+            tooltip: s.fewerDays,
             icon: const Icon(Icons.remove),
             onPressed: value > 0 ? () => onChanged(value - 1) : null,
           ),
           IconButton(
-            tooltip: 'More days',
+            tooltip: s.moreDays,
             icon: const Icon(Icons.add),
             onPressed: value < AppSettings.maxLeadDays
                 ? () => onChanged(value + 1)

@@ -13,8 +13,9 @@ class LabelParseResult {
 
   final List<LabelRule> rules;
 
-  /// Assumptions the parser made, worded for the user.
-  final List<String> notes;
+  /// Assumptions the parser made, for the editor to show in the user's
+  /// language.
+  final List<ParseNote> notes;
 
   /// From text such as "opened 20/12".
   final CalendarDate? openedOn;
@@ -23,6 +24,80 @@ class LabelParseResult {
   final CalendarDate? purchasedOn;
 
   bool get isEmpty => rules.isEmpty && openedOn == null && purchasedOn == null;
+}
+
+/// What a [ParseNote] is about.
+enum ParseNoteKind {
+  /// An all-number date read with the date order setting. [ParseNote.date]
+  /// is how it was read.
+  ambiguousDate,
+
+  /// A date printed without a year. [ParseNote.date] has the year assumed.
+  yearAssumed,
+
+  /// A lone heading paired with a date printed away from it.
+  /// [ParseNote.heading] is the heading and [ParseNote.quote] the date.
+  headingMatched,
+
+  /// A stray date taken as the production date.
+  productionDateTaken,
+
+  /// A shelf life with no production date to count from.
+  /// [ParseNote.duration] is the shelf life.
+  shelfLifeWithoutProductionDate,
+
+  /// A production date with no shelf life.
+  productionDateWithoutShelfLife,
+
+  /// A duration with no wording, assumed to count from opening.
+  assumedAfterOpening,
+
+  /// A date with no wording, read as a best-before date.
+  readAsBestBefore,
+
+  /// A second unlabelled date, ignored as a likely production date.
+  ignoredProductionDate,
+}
+
+/// An assumption the parser made. It is kept as data rather than text so
+/// that the editor can word it in whichever language the app is shown in.
+class ParseNote {
+  const ParseNote(
+    this.kind, {
+    this.quote = '',
+    this.heading = '',
+    this.date,
+    this.duration,
+  });
+
+  final ParseNoteKind kind;
+
+  /// The label text the note is about, as printed.
+  final String quote;
+
+  /// For [ParseNoteKind.headingMatched], the heading paired with [quote].
+  final String heading;
+
+  /// How the parser read [quote], where that matters.
+  final CalendarDate? date;
+
+  /// The duration the note is about, where there is one.
+  final ShelfDuration? duration;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ParseNote &&
+      other.kind == kind &&
+      other.quote == quote &&
+      other.heading == heading &&
+      other.date == date &&
+      other.duration == duration;
+
+  @override
+  int get hashCode => Object.hash(kind, quote, heading, date, duration);
+
+  @override
+  String toString() => 'ParseNote(${kind.name}, "$quote")';
 }
 
 /// Reads free label text, typed or from OCR, into [LabelRule]s.
@@ -604,7 +679,7 @@ class _Scan {
   final List<_KeywordHit> keywords = [];
   final List<_DateHit> dates = [];
   final List<_DurationHit> durations = [];
-  final List<String> notes = [];
+  final List<ParseNote> notes = [];
 
   LabelParseResult run() {
     if (norm.trim().isEmpty) return const LabelParseResult();
@@ -1081,9 +1156,6 @@ class _Scan {
 
   String _raw(_DateHit hit) => _snippet(hit.start, hit.end);
 
-  String _describe(CalendarDate date) =>
-      '${date.day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][date.month - 1]} ${date.year}';
-
   PrintedDateRule _printed(DateKind kind, _DateHit hit, int snippetStart, {bool preferMonthYear = false}) {
     var date = hit.date;
     var precision = hit.precision;
@@ -1094,12 +1166,13 @@ class _Scan {
     } else {
       if (hit.ambiguous) {
         notes.add(
-          'Read "${_raw(hit)}" as ${_describe(date)}. If that is wrong, change '
-          'the date order in Settings.',
+          ParseNote(ParseNoteKind.ambiguousDate, quote: _raw(hit), date: date),
         );
       }
       if (hit.yearInferred && precision == DatePrecision.day) {
-        notes.add('No year on "${_raw(hit)}", so ${date.year} was assumed.');
+        notes.add(
+          ParseNote(ParseNoteKind.yearAssumed, quote: _raw(hit), date: date),
+        );
       }
     }
     return PrintedDateRule(
@@ -1177,7 +1250,13 @@ class _Scan {
               heading.def.kind == _Kw.bestBeforeEnd,
         ),
       );
-      notes.add('Matched "${_snippet(heading.start, heading.end)}" with "${_raw(latest)}".');
+      notes.add(
+        ParseNote(
+          ParseNoteKind.headingMatched,
+          quote: _raw(latest),
+          heading: _snippet(heading.start, heading.end),
+        ),
+      );
     }
 
     final shelfLives = <_DurationHit>[];
@@ -1217,7 +1296,13 @@ class _Scan {
         final pick = pool.reduce((a, b) => b.date < a.date ? b : a);
         unlabeled.remove(pick);
         producedOn = pick.date;
-        notes.add('Took "${_raw(pick)}" as the production date.');
+        notes.add(
+          ParseNote(
+            ParseNoteKind.productionDateTaken,
+            quote: _raw(pick),
+            date: pick.date,
+          ),
+        );
       }
       // Without a production date the shelf life only helps when nothing
       // else on the label gives a date.
@@ -1233,8 +1318,11 @@ class _Scan {
       }
       if (producedOn == null && printed.isEmpty) {
         notes.add(
-          'Found a shelf life of ${life.duration.describe()} but no '
-          'production date. Add it below.',
+          ParseNote(
+            ParseNoteKind.shelfLifeWithoutProductionDate,
+            quote: _snippet(life.start, life.end),
+            duration: life.duration,
+          ),
         );
       }
     } else if (productionDates.isNotEmpty && printed.isEmpty) {
@@ -1246,7 +1334,13 @@ class _Scan {
           snippet: _raw(produced),
         ),
       );
-      notes.add('Found a production date but no shelf life. Add how long it keeps.');
+      notes.add(
+        ParseNote(
+          ParseNoteKind.productionDateWithoutShelfLife,
+          quote: _raw(produced),
+          date: produced.date,
+        ),
+      );
     }
 
     if (afterOpening.isNotEmpty) {
@@ -1259,7 +1353,13 @@ class _Scan {
         ),
       );
       if (assumedOpening) {
-        notes.add('Assumed "${_snippet(hit.start, hit.end)}" counts from opening.');
+        notes.add(
+          ParseNote(
+            ParseNoteKind.assumedAfterOpening,
+            quote: _snippet(hit.start, hit.end),
+            duration: hit.duration,
+          ),
+        );
       }
     }
 
@@ -1287,9 +1387,21 @@ class _Scan {
           snippet: _raw(latest),
         ),
       );
-      notes.add('No wording next to "${_raw(latest)}", so it was read as a best-before date.');
+      notes.add(
+        ParseNote(
+          ParseNoteKind.readAsBestBefore,
+          quote: _raw(latest),
+          date: latest.date,
+        ),
+      );
       if (unlabeled.length > 1) {
-        notes.add('Ignored "${_raw(unlabeled.first)}", which looks like a production date.');
+        notes.add(
+          ParseNote(
+            ParseNoteKind.ignoredProductionDate,
+            quote: _raw(unlabeled.first),
+            date: unlabeled.first.date,
+          ),
+        );
       }
     }
 

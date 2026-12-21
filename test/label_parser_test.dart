@@ -3,8 +3,15 @@ import 'package:shelf_life/src/domain/calendar_date.dart';
 import 'package:shelf_life/src/domain/label_parser.dart';
 import 'package:shelf_life/src/domain/label_rule.dart';
 import 'package:shelf_life/src/domain/settings.dart';
+import 'package:shelf_life/src/l10n/strings.dart';
 
 final today = CalendarDate(2026, 12, 20);
+const en = EnglishStrings();
+
+/// The parser's notes as the English editor shows them.
+List<String> notesOf(LabelParseResult result) => [
+  for (final note in result.notes) en.parseNote(note),
+];
 
 LabelParseResult parse(String text, {DateOrder order = DateOrder.dayFirst}) =>
     LabelParser.parse(text, today: today, order: order);
@@ -72,7 +79,8 @@ void main() {
         printed(DateKind.expires, 2028, 3, 1, month: true),
         const AfterOpeningRule(duration: ShelfDuration.months(12)),
       ]);
-      expect(result.notes.single, contains('counts from opening'));
+      expect(result.notes.single.kind, ParseNoteKind.assumedAfterOpening);
+      expect(notesOf(result).single, contains('counts from opening'));
     });
 
     test('EXP 12/27 is December 2027, not 27 December', () {
@@ -89,7 +97,7 @@ void main() {
         printed(DateKind.sellBy, 2026, 12, 22),
         printed(DateKind.useBy, 2026, 12, 24),
       ]);
-      expect(result.notes, everyElement(contains('2026 was assumed')));
+      expect(notesOf(result), everyElement(contains('2026 was assumed')));
     });
 
     test('a missing year picks the nearest one', () {
@@ -100,7 +108,8 @@ void main() {
     test('ambiguous all-number dates follow the date order setting', () {
       final dayFirst = parse('Best before 03/04/2027');
       expect(dayFirst.rules, [printed(DateKind.bestBefore, 2027, 4, 3)]);
-      expect(dayFirst.notes.single, contains('3 Apr 2027'));
+      expect(dayFirst.notes.single.date, CalendarDate(2027, 4, 3));
+      expect(notesOf(dayFirst).single, contains('3 Apr 2027'));
       final monthFirst = parse('Best before 03/04/2027', order: DateOrder.monthFirst);
       expect(monthFirst.rules, [printed(DateKind.bestBefore, 2027, 3, 4)]);
     });
@@ -160,7 +169,7 @@ void main() {
     test('a production date alone asks for the shelf life', () {
       final result = parse('Packed on 15/12/2026');
       expect(result.rules, [ShelfLifeRule(producedOn: CalendarDate(2026, 12, 15))]);
-      expect(result.notes.single, contains('no shelf life'));
+      expect(notesOf(result).single, contains('no shelf life'));
     });
 
     test('empty text gives nothing', () {
@@ -189,7 +198,7 @@ void main() {
       expect(result.rules, [
         ShelfLifeRule(producedOn: CalendarDate(2026, 5, 20), duration: const ShelfDuration.months(12)),
       ]);
-      expect(result.notes.single, contains('production date'));
+      expect(notesOf(result).single, contains('production date'));
     });
 
     test('full-width digits and an explicit end date', () {
@@ -219,7 +228,8 @@ void main() {
     test('shelf life without any production date asks for it', () {
       final result = parse('保质期：12个月');
       expect(result.rules, [const ShelfLifeRule(duration: ShelfDuration.months(12))]);
-      expect(result.notes.single, contains('no production date'));
+      expect(result.notes.single.duration, const ShelfDuration.months(12));
+      expect(notesOf(result).single, contains('no production date'));
     });
   });
 

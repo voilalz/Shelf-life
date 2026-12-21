@@ -3,19 +3,8 @@ import 'dart:math';
 import 'calendar_date.dart';
 import 'label_rule.dart';
 
-/// Where an item is kept.
-enum StorageSpot {
-  fridge('Fridge'),
-  freezer('Freezer'),
-  pantry('Pantry'),
-  bathroom('Bathroom'),
-  medicine('Medicine'),
-  other('Other');
-
-  const StorageSpot(this.label);
-
-  final String label;
-}
+/// Where an item is kept. [ShelfStrings.spotName] names it.
+enum StorageSpot { fridge, freezer, pantry, bathroom, medicine, other }
 
 enum ItemStatus { active, used, discarded }
 

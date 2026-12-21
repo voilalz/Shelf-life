@@ -2,10 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
 import '../domain/calendar_date.dart';
-import '../domain/date_text.dart';
 import '../domain/digest.dart';
 import '../domain/effective_date.dart';
 import '../domain/item.dart';
+import '../l10n/localizations.dart';
 import '../services/ocr_service.dart';
 import '../state/shelf_controller.dart';
 import 'digest_page.dart';
@@ -23,17 +23,18 @@ class HomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = AppScope.of(context).controller;
+    final s = context.strings;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Shelf-life'),
         actions: [
           IconButton(
-            tooltip: 'Daily digest',
+            tooltip: s.dailyDigest,
             icon: const Icon(Icons.notifications_outlined),
             onPressed: () => _push(context, const DigestPage()),
           ),
           PopupMenuButton<_MenuAction>(
-            tooltip: 'More',
+            tooltip: s.more,
             onSelected: (action) {
               switch (action) {
                 case _MenuAction.history:
@@ -42,11 +43,11 @@ class HomePage extends StatelessWidget {
                   _push(context, const SettingsPage());
               }
             },
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: _MenuAction.history, child: Text('History')),
+            itemBuilder: (context) => [
+              PopupMenuItem(value: _MenuAction.history, child: Text(s.history)),
               PopupMenuItem(
                 value: _MenuAction.settings,
-                child: Text('Settings'),
+                child: Text(s.settings),
               ),
             ],
           ),
@@ -59,7 +60,7 @@ class HomePage extends StatelessWidget {
           ? FloatingActionButton.extended(
               onPressed: () => showAddSheet(context),
               icon: const Icon(Icons.add),
-              label: const Text('Add item'),
+              label: Text(s.addItem),
             )
           : null,
     );
@@ -74,6 +75,7 @@ enum _AddChoice { camera, gallery, typing }
 
 /// Asks how to add an item, then opens the editor.
 Future<void> showAddSheet(BuildContext context) async {
+  final s = context.strings;
   final choice = await showModalBottomSheet<_AddChoice>(
     context: context,
     showDragHandle: true,
@@ -83,18 +85,18 @@ Future<void> showAddSheet(BuildContext context) async {
         children: [
           ListTile(
             leading: const Icon(Icons.photo_camera_outlined),
-            title: const Text('Scan a label'),
-            subtitle: const Text('Photograph the dates on the pack'),
+            title: Text(s.scanALabel),
+            subtitle: Text(s.scanALabelSubtitle),
             onTap: () => Navigator.of(sheetContext).pop(_AddChoice.camera),
           ),
           ListTile(
             leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('Read a saved photo'),
+            title: Text(s.readASavedPhoto),
             onTap: () => Navigator.of(sheetContext).pop(_AddChoice.gallery),
           ),
           ListTile(
             leading: const Icon(Icons.edit_note),
-            title: const Text('Type it in'),
+            title: Text(s.typeItIn),
             onTap: () => Navigator.of(sheetContext).pop(_AddChoice.typing),
           ),
           const SizedBox(height: 8),
@@ -111,19 +113,17 @@ Future<void> showAddSheet(BuildContext context) async {
   _push(context, ItemEditorPage(initialScan: source));
 }
 
-enum _Section {
-  expired('Expired'),
-  today('Last day today'),
-  tomorrow('Tomorrow'),
-  week('Within a week'),
-  later('Later'),
-  sealed('Counts down once opened'),
-  undated('Needs a date');
+enum _Section { expired, today, tomorrow, week, later, sealed, undated }
 
-  const _Section(this.title);
-
-  final String title;
-}
+String _sectionTitle(ShelfStrings s, _Section section) => switch (section) {
+  _Section.expired => s.sectionExpired,
+  _Section.today => s.sectionToday,
+  _Section.tomorrow => s.sectionTomorrow,
+  _Section.week => s.sectionWithinAWeek,
+  _Section.later => s.sectionLater,
+  _Section.sealed => s.countsDownOnceOpened,
+  _Section.undated => s.sectionNeedsADate,
+};
 
 class _Row {
   _Row(this.item, this.effective, this.urgency);
@@ -153,23 +153,28 @@ class _ShelfView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.strings;
     final today = controller.today;
     final rows = [
       for (final item in controller.activeItems)
         _Row(item, controller.effectiveDateOf(item), controller.urgencyOf(item)),
     ];
+    final setAside = controller.setAsideFileName;
     final notices = <Widget>[
-      if (controller.recoveryNote != null)
-        _Notice(icon: Icons.warning_amber_outlined, text: controller.recoveryNote!),
+      if (setAside != null)
+        _Notice(
+          icon: Icons.warning_amber_outlined,
+          text: s.recoveryNotice(setAside),
+        ),
       if (rows.isNotEmpty &&
           controller.settings.digestEnabled &&
           controller.notificationsAllowed == false)
         _Notice(
           icon: Icons.notifications_off_outlined,
-          text: 'Notifications are off, so the daily digest cannot reach you.',
+          text: s.notificationsOffNotice,
           action: TextButton(
             onPressed: controller.requestNotificationPermission,
-            child: const Text('Allow'),
+            child: Text(s.allow),
           ),
         ),
     ];
@@ -199,7 +204,9 @@ class _ShelfView extends StatelessWidget {
       final sectionRows = sections[section];
       if (sectionRows == null) continue;
       sectionRows.sort(byDate);
-      children.add(SectionHeader('${section.title} · ${sectionRows.length}'));
+      children.add(
+        SectionHeader('${_sectionTitle(s, section)} · ${sectionRows.length}'),
+      );
       for (final row in sectionRows) {
         children.add(_ItemRow(row: row, today: today, controller: controller));
       }
@@ -224,28 +231,35 @@ class _ItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.strings;
     final item = row.item;
     final effective = row.effective;
     final date = effective.date;
     final scheme = Theme.of(context).colorScheme;
     final String when;
     if (date != null) {
-      when = DateText.withWeekday(date, today: today);
+      when = s.dateWithWeekday(date, today: today);
     } else if (row.urgency == Urgency.waiting) {
-      when = 'Sealed';
+      when = s.sealed;
     } else {
-      when = 'No date yet';
+      when = s.noDateYet;
     }
-    final reason = effective.isOverride
-        ? 'Your own date'
-        : effective.deciding?.explain(
-                today: today,
-                openedOn: item.openedOn,
-                purchasedOn: item.purchasedOn,
-              ) ??
-              (effective.waitingForOpening.isNotEmpty
-                  ? effective.waitingForOpening.first.explain(today: today)
-                  : 'Tap to add a date');
+    final deciding = effective.deciding;
+    final String reason;
+    if (effective.isOverride) {
+      reason = s.yourOwnDate;
+    } else if (deciding != null) {
+      reason = s.ruleSource(
+        deciding.rule,
+        today: today,
+        openedOn: item.openedOn,
+        purchasedOn: item.purchasedOn,
+      );
+    } else if (effective.waitingForOpening.isNotEmpty) {
+      reason = s.ruleSource(effective.waitingForOpening.first.rule, today: today);
+    } else {
+      reason = s.tapToAddADate;
+    }
     final canMarkOpened = item.openedOn == null && item.hasOpeningRule;
 
     return Dismissible(
@@ -254,14 +268,14 @@ class _ItemRow extends StatelessWidget {
         color: scheme.primaryContainer,
         foreground: scheme.onPrimaryContainer,
         icon: Icons.check,
-        label: 'Used up',
+        label: s.usedUp,
         alignment: Alignment.centerLeft,
       ),
       secondaryBackground: _SwipeBackground(
         color: scheme.errorContainer,
         foreground: scheme.onErrorContainer,
         icon: Icons.delete_outline,
-        label: 'Thrown out',
+        label: s.thrownOut,
         alignment: Alignment.centerRight,
       ),
       onDismissed: (direction) {
@@ -276,11 +290,11 @@ class _ItemRow extends StatelessWidget {
             SnackBar(
               content: Text(
                 status == ItemStatus.used
-                    ? '${item.name} used up'
-                    : '${item.name} thrown out',
+                    ? s.itemUsedUp(item.name)
+                    : s.itemThrownOut(item.name),
               ),
               action: SnackBarAction(
-                label: 'Undo',
+                label: s.undo,
                 onPressed: () => controller.restoreItem(item),
               ),
             ),
@@ -293,14 +307,14 @@ class _ItemRow extends StatelessWidget {
         ),
         title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(
-          '$when · ${item.spot.label}\n$reason',
+          '$when · ${s.spotName(item.spot)}\n$reason',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
         isThreeLine: true,
         trailing: canMarkOpened
             ? IconButton(
-                tooltip: 'Opened today',
+                tooltip: s.openedToday,
                 icon: const Icon(Icons.lock_open_outlined),
                 onPressed: () async {
                   final messenger = ScaffoldMessenger.of(context);
@@ -315,11 +329,14 @@ class _ItemRow extends StatelessWidget {
                       SnackBar(
                         content: Text(
                           newDate == null
-                              ? '${item.name} marked opened'
-                              : '${item.name} opened. Good until ${DateText.withWeekday(newDate, today: today)}.',
+                              ? s.itemMarkedOpened(item.name)
+                              : s.itemOpenedGoodUntil(
+                                  item.name,
+                                  s.dateWithWeekday(newDate, today: today),
+                                ),
                         ),
                         action: SnackBarAction(
-                          label: 'Undo',
+                          label: s.undo,
                           onPressed: () => controller.restoreItem(item),
                         ),
                       ),
@@ -376,6 +393,7 @@ class _NextDigestCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.strings;
     final settings = controller.settings;
     final today = controller.today;
     final ScheduledDigest? next = controller.plannedDigests.isEmpty
@@ -384,21 +402,16 @@ class _NextDigestCard extends StatelessWidget {
     final String title;
     final String subtitle;
     if (!settings.digestEnabled) {
-      title = 'Daily digest is off';
-      subtitle = 'Turn it on in Settings to get one message a day.';
+      title = s.digestOff;
+      subtitle = s.digestOffHint;
     } else if (next == null) {
-      title = 'Nothing to report for now';
-      subtitle =
-          'Nothing reaches its date in the next ${DigestPlanner.horizonDays} days.';
+      title = s.nothingToReport;
+      subtitle = s.nothingInHorizon(DigestPlanner.horizonDays);
     } else {
       final day = CalendarDate.fromDateTime(next.fireAt);
       final clock = TimeOfDay.fromDateTime(next.fireAt).format(context);
-      final dayName = DateText.digestDay(day, today);
-      final when = dayName == 'Today' || dayName == 'Tomorrow'
-          ? dayName.toLowerCase()
-          : 'on $dayName';
-      title = 'Next digest $when at $clock';
-      subtitle = next.digest.title;
+      title = s.nextDigestTitle(day, today, clock);
+      subtitle = s.digestTitle(next.digest);
     }
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -458,6 +471,7 @@ class _EmptyShelf extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = context.strings;
     return Padding(
       padding: const EdgeInsets.fromLTRB(32, 64, 32, 32),
       child: Column(
@@ -469,15 +483,13 @@ class _EmptyShelf extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            'Your shelf is empty',
+            s.emptyShelfTitle,
             style: theme.textTheme.headlineSmall,
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 8),
           Text(
-            'Scan a label or type what it says. Shelf-life turns every date on '
-            'it into one effective expiry date, and sends one digest a day '
-            'before anything lapses.',
+            s.emptyShelfBody,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -490,12 +502,12 @@ class _EmptyShelf extends StatelessWidget {
               const ItemEditorPage(initialScan: ScanSource.camera),
             ),
             icon: const Icon(Icons.document_scanner_outlined),
-            label: const Text('Scan a label'),
+            label: Text(s.scanALabel),
           ),
           const SizedBox(height: 8),
           TextButton(
             onPressed: () => _push(context, const ItemEditorPage()),
-            child: const Text('Type it in instead'),
+            child: Text(s.typeItInInstead),
           ),
         ],
       ),
@@ -512,6 +524,7 @@ class SpotChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = context.strings;
     return Wrap(
       spacing: 8,
       runSpacing: 4,
@@ -519,7 +532,7 @@ class SpotChips extends StatelessWidget {
         for (final spot in StorageSpot.values)
           ChoiceChip(
             avatar: Icon(spotIcon(spot), size: 18),
-            label: Text(spot.label),
+            label: Text(s.spotName(spot)),
             selected: spot == selected,
             showCheckmark: false,
             onSelected: (_) => onSelected(spot),

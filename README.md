@@ -13,6 +13,7 @@ Labels rarely give you a single date. A jar says *best before 12 MAR 2027* and *
 - **One digest a day.** At a time you choose, one notification lists what expires today, what is within your warning window, and what lapsed yesterday. Days with nothing new stay quiet.
 - **Opening matters.** Mark an item opened with one tap and its "use within N days" rule starts counting.
 - **Everything stays on the phone.** No account, no server. Release builds have no internet permission at all. Backups are plain JSON files saved wherever you choose.
+- **In your language.** English, French, Simplified Chinese and Japanese, picked under **Settings → Language**. *System default* follows the phone. The digest notifications are written in the same language.
 
 ## How labels become a date
 
@@ -28,6 +29,17 @@ Labels rarely give you a single date. A jar says *best before 12 MAR 2027* and *
 The effective date is the **earliest** of these. Your own date, set in the editor, replaces them all (useful after freezing something).
 
 The parser understands English, French, German, Spanish, Italian, Dutch and Portuguese wording, and Chinese, Japanese and Korean labels. It reads dates such as `28/12/2026`, `12-28-2026`, `2026.12.28`, `2026年12月28日`, `20261228`, `28DEC26`, `Dec 28, 2026`, `27.03.15` (Japanese yy.mm.dd), and partial dates such as `12/27` or `24 Dec`. All-number dates where either part could be the month follow the **date order** setting, and every assumption it makes is shown under the label.
+
+## Languages
+
+The app is translated into English, French (`fr`), Simplified Chinese (`zh-Hans`) and Japanese (`ja`). The choice lives in **Settings → Language**:
+
+- **System default** uses the first language in the phone's list that the app has, and English otherwise. A phone set to Traditional Chinese gets its next language, or English, as Android does for apps without Traditional Chinese; 简体中文 can still be picked by hand.
+- The language only changes what the app says. Labels are read in every supported language whatever you pick, and the date order for all-number dates keeps following the phone's region, since it depends on where a label was printed.
+- Scheduled digests are reworded when the language changes, including when the phone's language changes while the app follows it. The notification channel is renamed in Android's settings too.
+- Restoring a backup with **Replace** keeps this phone's language.
+
+Strings live in `lib/src/l10n/`: `shelf_strings.dart` declares every message and the logic that picks between them, and each language implements them in one file. There is no code generation: a language that misses a message does not compile. To add a language, add it to `AppLanguage` in `lib/src/domain/settings.dart`, write `strings_xx.dart` (copy an existing one), and add it to `stringsFor` and to `AppLanguageLocale.locale`. Material's own widgets (date picker, time picker, tooltips) are already translated through `GlobalMaterialLocalizations` from `material_ui`.
 
 ## The daily digest
 

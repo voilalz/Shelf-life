@@ -32,17 +32,8 @@ class ShelfDuration {
     DurationUnit.year => amount * 365,
   };
 
-  /// "3 days", "1 week", "12 months", or "same day" for zero days.
-  String describe() {
-    if (amount == 0 && unit == DurationUnit.day) return 'same day';
-    final noun = switch (unit) {
-      DurationUnit.day => 'day',
-      DurationUnit.week => 'week',
-      DurationUnit.month => 'month',
-      DurationUnit.year => 'year',
-    };
-    return '$amount $noun${amount == 1 ? '' : 's'}';
-  }
+  /// Zero days: the item keeps for the day it is opened or bought only.
+  bool get isSameDay => amount == 0 && unit == DurationUnit.day;
 
   Map<String, Object?> toJson() => {'amount': amount, 'unit': unit.name};
 
@@ -61,22 +52,20 @@ class ShelfDuration {
   @override
   int get hashCode => Object.hash(amount, unit);
 
+  /// For debugging. [ShelfStrings.duration] words it for people.
   @override
-  String toString() => describe();
+  String toString() => '$amount ${unit.name}';
 }
 
-/// The kinds of date printed on labels.
+/// The kinds of date printed on labels. [ShelfStrings.dateKindName] names
+/// them.
 enum DateKind {
-  useBy('Use by'),
-  expires('Expires'),
-  bestBefore('Best before'),
-  freezeBy('Freeze by'),
-  sellBy('Sell by'),
-  displayUntil('Display until');
-
-  const DateKind(this.label);
-
-  final String label;
+  useBy,
+  expires,
+  bestBefore,
+  freezeBy,
+  sellBy,
+  displayUntil;
 
   /// Retail dates tell the shop when to take the item off the shelf, not the
   /// buyer when to stop using it. They only count when nothing else does.

@@ -2,8 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/calendar_date.dart';
-import '../domain/date_text.dart';
 import '../domain/label_rule.dart';
+import '../l10n/localizations.dart';
 import 'widgets.dart';
 
 /// Opens a sheet for adding a rule by hand, or editing [initial].
@@ -22,15 +22,21 @@ Future<LabelRule?> showRuleSheet(
 }
 
 enum _RuleType {
-  printed('Printed date', Icons.event_outlined),
-  opening('Once opened', Icons.lock_open_outlined),
-  shelfLife('Shelf life', Icons.factory_outlined),
-  purchase('From purchase', Icons.shopping_bag_outlined);
+  printed(Icons.event_outlined),
+  opening(Icons.lock_open_outlined),
+  shelfLife(Icons.factory_outlined),
+  purchase(Icons.shopping_bag_outlined);
 
-  const _RuleType(this.label, this.icon);
+  const _RuleType(this.icon);
 
-  final String label;
   final IconData icon;
+
+  String label(ShelfStrings s) => switch (this) {
+    _RuleType.printed => s.ruleTypePrinted,
+    _RuleType.opening => s.ruleTypeOpening,
+    _RuleType.shelfLife => s.ruleTypeShelfLife,
+    _RuleType.purchase => s.ruleTypePurchase,
+  };
 }
 
 class _RuleSheet extends StatefulWidget {
@@ -126,7 +132,9 @@ class _RuleSheetState extends State<_RuleSheet> {
       context,
       initial: _date,
       today: widget.today,
-      helpText: _monthOnly ? 'Any day in the month' : 'Date on the label',
+      helpText: _monthOnly
+          ? context.strings.anyDayInMonth
+          : context.strings.dateOnLabel,
     );
     if (picked != null) setState(() => _date = picked);
   }
@@ -136,7 +144,7 @@ class _RuleSheetState extends State<_RuleSheet> {
       context,
       initial: _producedOn ?? widget.today,
       today: widget.today,
-      helpText: 'Production date',
+      helpText: context.strings.productionDateHelp,
     );
     if (picked != null) setState(() => _producedOn = picked);
   }
@@ -144,6 +152,7 @@ class _RuleSheetState extends State<_RuleSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = context.strings;
     final result = _result;
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -158,7 +167,7 @@ class _RuleSheetState extends State<_RuleSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              widget.initial == null ? 'Add a rule' : 'Edit rule',
+              widget.initial == null ? s.addARule : s.editRule,
               style: theme.textTheme.titleLarge,
             ),
             const SizedBox(height: 12),
@@ -169,7 +178,7 @@ class _RuleSheetState extends State<_RuleSheet> {
                 for (final type in _RuleType.values)
                   ChoiceChip(
                     avatar: Icon(type.icon, size: 18),
-                    label: Text(type.label),
+                    label: Text(type.label(s)),
                     selected: _type == type,
                     showCheckmark: false,
                     onSelected: (_) => setState(() => _type = type),
@@ -178,12 +187,11 @@ class _RuleSheetState extends State<_RuleSheet> {
             ),
             const SizedBox(height: 16),
             ...switch (_type) {
-              _RuleType.printed => _printedFields(theme),
-              _RuleType.opening => _durationFields(
-                'How long it keeps once opened',
-              ),
+              _RuleType.printed => _printedFields(theme, s),
+              _RuleType.opening => _durationFields(s.keepsOnceOpenedPrompt, s),
               _RuleType.purchase => _durationFields(
-                'How long it keeps from the day you bought it',
+                s.keepsFromPurchasePrompt,
+                s,
               ),
               _RuleType.shelfLife => [
                 ListTile(
@@ -191,19 +199,21 @@ class _RuleSheetState extends State<_RuleSheet> {
                   leading: const Icon(Icons.factory_outlined),
                   title: Text(
                     _producedOn == null
-                        ? 'Choose the production date'
-                        : 'Made ${DateText.withWeekday(_producedOn!, today: widget.today)}',
+                        ? s.chooseProductionDate
+                        : s.madeOn(
+                            s.dateWithWeekday(_producedOn!, today: widget.today),
+                          ),
                   ),
-                  subtitle: const Text('生产日期, MFG or "packed on"'),
+                  subtitle: Text(s.productionDateHint),
                   onTap: _pickProduced,
                 ),
-                ..._durationFields('Shelf life (保质期)'),
+                ..._durationFields(s.shelfLifePrompt, s),
               ],
             },
             const SizedBox(height: 8),
             if (result != null)
               Text(
-                ruleTitle(result, widget.today),
+                s.ruleTitle(result, widget.today),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -213,7 +223,7 @@ class _RuleSheetState extends State<_RuleSheet> {
               onPressed: result == null
                   ? null
                   : () => Navigator.of(context).pop(result),
-              child: Text(widget.initial == null ? 'Add rule' : 'Update rule'),
+              child: Text(widget.initial == null ? s.addRule : s.updateRule),
             ),
           ],
         ),
@@ -221,7 +231,7 @@ class _RuleSheetState extends State<_RuleSheet> {
     );
   }
 
-  List<Widget> _printedFields(ThemeData theme) {
+  List<Widget> _printedFields(ThemeData theme, ShelfStrings s) {
     const kinds = [
       DateKind.useBy,
       DateKind.bestBefore,
@@ -237,7 +247,7 @@ class _RuleSheetState extends State<_RuleSheet> {
         children: [
           for (final kind in kinds)
             ChoiceChip(
-              label: Text(kind.label),
+              label: Text(s.dateKindName(kind)),
               selected: _kind == kind,
               onSelected: (_) => setState(() => _kind = kind),
             ),
@@ -246,10 +256,7 @@ class _RuleSheetState extends State<_RuleSheet> {
       if (_kind.isAdvisory)
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Text(
-            'Shop dates only count when the label has no other date.',
-            style: theme.textTheme.bodySmall,
-          ),
+          child: Text(s.shopDatesNote, style: theme.textTheme.bodySmall),
         ),
       const SizedBox(height: 8),
       ListTile(
@@ -257,25 +264,23 @@ class _RuleSheetState extends State<_RuleSheet> {
         leading: const Icon(Icons.event_outlined),
         title: Text(
           _monthOnly
-              ? DateText.monthYear(_date)
-              : DateText.withWeekday(_date, today: widget.today),
+              ? s.monthYear(_date)
+              : s.dateWithWeekday(_date, today: widget.today),
         ),
-        subtitle: const Text('Tap to change'),
+        subtitle: Text(s.tapToChange),
         onTap: _pickDate,
       ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
-        title: const Text('Month only'),
-        subtitle: const Text(
-          'For dates like "EXP 03/2027", which run to the end of the month',
-        ),
+        title: Text(s.monthOnly),
+        subtitle: Text(s.monthOnlySubtitle),
         value: _monthOnly,
         onChanged: (value) => setState(() => _monthOnly = value),
       ),
     ];
   }
 
-  List<Widget> _durationFields(String label) {
+  List<Widget> _durationFields(String label, ShelfStrings s) {
     return [
       Text(label, style: Theme.of(context).textTheme.titleSmall),
       const SizedBox(height: 8),
@@ -291,7 +296,7 @@ class _RuleSheetState extends State<_RuleSheet> {
                 FilteringTextInputFormatter.digitsOnly,
                 LengthLimitingTextInputFormatter(4),
               ],
-              decoration: const InputDecoration(labelText: 'Amount'),
+              decoration: InputDecoration(labelText: s.amount),
               onChanged: (_) => setState(() {}),
             ),
           ),
@@ -303,12 +308,7 @@ class _RuleSheetState extends State<_RuleSheet> {
               children: [
                 for (final unit in DurationUnit.values)
                   ChoiceChip(
-                    label: Text(switch (unit) {
-                      DurationUnit.day => 'days',
-                      DurationUnit.week => 'weeks',
-                      DurationUnit.month => 'months',
-                      DurationUnit.year => 'years',
-                    }),
+                    label: Text(s.durationUnit(unit)),
                     selected: _unit == unit,
                     onSelected: (_) => setState(() => _unit = unit),
                   ),

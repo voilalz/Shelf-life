@@ -4,10 +4,12 @@ import 'package:shelf_life/src/domain/digest.dart';
 import 'package:shelf_life/src/domain/item.dart';
 import 'package:shelf_life/src/domain/label_rule.dart';
 import 'package:shelf_life/src/domain/settings.dart';
+import 'package:shelf_life/src/l10n/strings.dart';
 
 final now = DateTime(2026, 12, 20, 9, 30);
 final today = CalendarDate(2026, 12, 20);
 const settings = AppSettings(leadDays: 2, digestHour: 8, digestMinute: 0);
+const en = EnglishStrings();
 
 ShelfItem useBy(String name, CalendarDate date, {ItemStatus status = ItemStatus.active}) =>
     ShelfItem.create(name: name, now: now).copyWith(
@@ -31,13 +33,49 @@ void main() {
     expect(digest.dueSoon.map((e) => e.item.name), ['Yogurt']);
     expect(digest.lapsed.map((e) => e.item.name), ['Bread']);
     expect(digest.olderExpiredCount, 1);
-    expect(digest.title, 'Milk expires today');
-    expect(digest.summary, 'Expired: Bread · Today: Milk · Tomorrow: Yogurt · 1 already expired');
-    expect(digest.lines, [
+    expect(en.digestTitle(digest), 'Milk expires today');
+    expect(en.digestSummary(digest), 'Expired: Bread · Today: Milk · Tomorrow: Yogurt · 1 already expired');
+    expect(en.digestLines(digest), [
       'Expired yesterday · Bread',
       'Today · Milk',
       'Tomorrow · Yogurt',
       '1 more already expired - check your shelf',
+    ]);
+  });
+
+  test('the same digest in French, Chinese and Japanese', () {
+    final digest = DigestPlanner.build(items, today, settings);
+    const fr = FrenchStrings();
+    expect(fr.digestTitle(digest), 'Milk expire aujourd’hui');
+    expect(
+      fr.digestSummary(digest),
+      'Expiré\u00A0: Bread · Aujourd’hui\u00A0: Milk · Demain\u00A0: Yogurt · 1 déjà expiré',
+    );
+    expect(fr.digestLines(digest), [
+      'Expiré hier · Bread',
+      'Aujourd’hui · Milk',
+      'Demain · Yogurt',
+      '1 autre déjà expiré – vérifiez votre stock',
+    ]);
+
+    const zh = ChineseStrings();
+    expect(zh.digestTitle(digest), 'Milk今天到期');
+    expect(zh.digestSummary(digest), '已过期：Bread · 今天：Milk · 明天：Yogurt · 另有1件早已过期');
+    expect(zh.digestLines(digest), [
+      '昨天已过期 · Bread',
+      '今天 · Milk',
+      '明天 · Yogurt',
+      '另有1件早已过期，请检查库存',
+    ]);
+
+    const ja = JapaneseStrings();
+    expect(ja.digestTitle(digest), 'Milkの期限は今日です');
+    expect(ja.digestSummary(digest), '期限切れ：Bread · 今日：Milk · 明日：Yogurt · ほかに期限切れ1件');
+    expect(ja.digestLines(digest), [
+      '昨日で期限切れ · Bread',
+      '今日 · Milk',
+      '明日 · Yogurt',
+      'ほかに1件が期限切れです。在庫を確認してください',
     ]);
   });
 
@@ -47,9 +85,16 @@ void main() {
       today,
       settings,
     );
-    expect(digest.title, '2 items expire today');
+    expect(en.digestTitle(digest), '2 items expire today');
     final soon = DigestPlanner.build([useBy('Ham', today.addDays(2))], today, settings);
-    expect(soon.title, 'Ham expires in 2 days');
+    expect(en.digestTitle(soon), 'Ham expires in 2 days');
+
+    expect(const FrenchStrings().digestTitle(digest), '2 produits expirent aujourd’hui');
+    expect(const FrenchStrings().digestTitle(soon), 'Ham expire dans 2 jours');
+    expect(const ChineseStrings().digestTitle(digest), '2件物品今天到期');
+    expect(const ChineseStrings().digestTitle(soon), 'Ham将于2天后到期');
+    expect(const JapaneseStrings().digestTitle(digest), '今日が期限のものが2件あります');
+    expect(const JapaneseStrings().digestTitle(soon), 'Hamの期限は2日後です');
   });
 
   test('items lapsed long ago never cause a digest on their own', () {
@@ -70,7 +115,7 @@ void main() {
     );
     expect(plan.first.id, 20261221);
     expect(plan.first.fireAt, DateTime(2026, 12, 21, 8));
-    expect(plan.first.digest.title, 'Yogurt expires today');
+    expect(en.digestTitle(plan.first.digest), 'Yogurt expires today');
   });
 
   test("today's digest is planned while its time is still ahead", () {
